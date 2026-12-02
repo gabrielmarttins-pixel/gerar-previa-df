@@ -2964,7 +2964,7 @@ const approximateProgramWindows = {
   "BOM DIA BRASIL": ["08:30:00", "09:30:00"],
   DF1: ["11:45:00", "13:00:00"],
   "GLOBO ESPORTE": ["13:00:00", "13:25:00"],
-  "BOLETIM DF2": ["17:00:00", "17:20:00"],
+  "BOLETIM DF2": ["16:45:00", "17:15:00"],
   DF2: ["19:00:00", "19:45:00"],
   "GLOBO COMUNIDADE": ["06:00:00", "08:00:00"],
 };
@@ -3007,6 +3007,16 @@ function getAudienceRowsForSelection(parsed, selection) {
       timeToTimelineSeconds(a[minuteHeader], selection.start) -
       timeToTimelineSeconds(b[minuteHeader], selection.start),
     );
+}
+
+function describeAudienceCoverage(parsed) {
+  const minuteHeader = parsed.parsedHeaders.find((header) => normalize(header) === "min") ?? "MIN";
+  const minutes = parsed.parsedRows
+    .map((row) => ({ label: String(row[minuteHeader] ?? "").trim(), seconds: timeToSeconds(row[minuteHeader]) }))
+    .filter((item) => Number.isFinite(item.seconds))
+    .sort((a, b) => a.seconds - b.seconds);
+  if (!minutes.length) return "sem horários válidos";
+  return `${minutes[0].label} a ${minutes[minutes.length - 1].label} (${minutes.length} minutos)`;
 }
 
 function askProgramSelection(maestroRows) {
@@ -3296,7 +3306,7 @@ async function handleBaseFilesSelection(event) {
       return;
     }
     if (audiencePreview && !getAudienceRowsForSelection(audiencePreview, selection).length) {
-      throw new Error(`Não há minutos de audiência para ${selection.name} no período selecionado.`);
+      throw new Error(`Não há minutos de audiência para ${selection.name} no período selecionado. O arquivo contém ${describeAudienceCoverage(audiencePreview)}. Exporte um período que inclua o programa ou escolha OUTRO e informe os horários presentes na base.`);
     }
 
     if (audiencePreview) {
