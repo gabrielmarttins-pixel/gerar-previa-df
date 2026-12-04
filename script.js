@@ -2988,6 +2988,12 @@ function getMaestroProgramBounds(programName, sourceRows) {
 }
 
 function getProgramSelectionBounds(programName, maestroRows) {
+  // O Boletim DF2 pode começar antes do primeiro bloco PD registrado no Maestro.
+  // Para o recorte da audiência, use a janela editorial configurada.
+  if (programName === "BOLETIM DF2") {
+    const [start, end] = approximateProgramWindows[programName];
+    return { start: timeToSeconds(start), end: timeToSeconds(end), source: "approximate" };
+  }
   const exact = getMaestroProgramBounds(programName, maestroRows);
   if (exact) return exact;
   const approximate = approximateProgramWindows[programName];
@@ -3162,7 +3168,7 @@ function getSelectedPresenter() {
 function getSelectedPresenterCards() {
   const photoKeys = {
     "FRED FERREIRA": "fred",
-    "LUÍSA DOYLE": "luisa",
+    "MARÍLIA MARQUES": "marilia",
     "HERALDO PEREIRA": "heraldo",
     "NATALIA GODOY": "natalia",
     "ANDRÉ BARROSO": "andreb",
@@ -3331,7 +3337,8 @@ async function handleBaseFilesSelection(event) {
     if (parsedMaestro) {
       exhibitionRows = parsedMaestro;
       exhibitionFileLoaded = true;
-      if (selectedProgram && selectedProgram.source === "approximate" && fullAudienceData) {
+      if (selectedProgram && selectedProgram.name !== "BOLETIM DF2" &&
+          selectedProgram.source === "approximate" && fullAudienceData) {
         const exact = getMaestroProgramBounds(selectedProgram.name, exhibitionRows);
         if (exact) {
           selectedProgram = { name: selectedProgram.name, ...exact };
