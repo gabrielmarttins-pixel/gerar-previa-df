@@ -2987,14 +2987,17 @@ function getMaestroProgramBounds(programName, sourceRows) {
   return { start, end, source: "maestro" };
 }
 
-function getProgramSelectionBounds(programName, maestroRows) {
-  // O Boletim DF2 pode começar antes do primeiro bloco PD registrado no Maestro.
-  // Para o recorte da audiência, use a janela editorial configurada.
+function getProgramSelectionBounds(programName, maestroRows, audienceData = null) {
+  const exact = getMaestroProgramBounds(programName, maestroRows);
   if (programName === "BOLETIM DF2") {
+    // Use o horário efetivo do Maestro quando ele cruza a base enviada. A faixa
+    // ampliada serve para reconhecer recortes parciais sem Maestro compatível.
+    if (exact && (!audienceData || getAudienceRowsForSelection(audienceData, exact).length)) {
+      return exact;
+    }
     const [start, end] = approximateProgramWindows[programName];
     return { start: timeToSeconds(start), end: timeToSeconds(end), source: "approximate" };
   }
-  const exact = getMaestroProgramBounds(programName, maestroRows);
   if (exact) return exact;
   const approximate = approximateProgramWindows[programName];
   return approximate
@@ -3025,7 +3028,7 @@ function describeAudienceCoverage(parsed) {
   return `${minutes[0].label} a ${minutes[minutes.length - 1].label} (${minutes.length} minutos)`;
 }
 
-function askProgramSelection(maestroRows) {
+function askProgramSelection(maestroRows, audienceData = null) {
   return new Promise((resolve) => {
     programSelectionForm.reset();
     otherProgramFields.hidden = true;
@@ -3036,7 +3039,7 @@ function askProgramSelection(maestroRows) {
       otherProgramName.required = isOther;
       otherProgramStart.required = isOther;
       otherProgramEnd.required = isOther;
-      const bounds = getProgramSelectionBounds(name, maestroRows);
+      const bounds = getProgramSelectionBounds(name, maestroRows, audienceData);
       programSelectionHint.textContent = isOther
         ? "Informe o nome e os horários exatos de início e fim."
         : bounds?.source === "maestro"
@@ -3069,7 +3072,7 @@ function askProgramSelection(maestroRows) {
         finish({ name: otherProgramName.value.trim().toUpperCase(), start, end, source: "manual" });
         return;
       }
-      finish({ name, ...getProgramSelectionBounds(name, maestroRows) });
+      finish({ name, ...getProgramSelectionBounds(name, maestroRows, audienceData) });
     };
     programSelection.addEventListener("change", updateSelection);
     programSelectionForm.addEventListener("submit", submit);
@@ -3306,7 +3309,7 @@ async function handleBaseFilesSelection(event) {
       }
     }
     const parsedMaestro = maestroFiles.length ? parseExhibitionCsv(maestroFiles[0].text) : null;
-    const selection = audiencePreview ? await askProgramSelection(parsedMaestro ?? []) : null;
+    const selection = audiencePreview ? await askProgramSelection(parsedMaestro ?? [], audiencePreview) : null;
     if (audiencePreview && !selection) {
       baseStatus.textContent = "Seleção cancelada. Nenhuma base nova foi aplicada.";
       return;
@@ -3337,10 +3340,9 @@ async function handleBaseFilesSelection(event) {
     if (parsedMaestro) {
       exhibitionRows = parsedMaestro;
       exhibitionFileLoaded = true;
-      if (selectedProgram && selectedProgram.name !== "BOLETIM DF2" &&
-          selectedProgram.source === "approximate" && fullAudienceData) {
+      if (selectedProgram && selectedProgram.source === "approximate" && fullAudienceData) {
         const exact = getMaestroProgramBounds(selectedProgram.name, exhibitionRows);
-        if (exact) {
+        if (exact && getAudienceRowsForSelection(fullAudienceData, exact).length) {
           selectedProgram = { name: selectedProgram.name, ...exact };
           applyAudienceSelection(fullAudienceData, selectedProgram);
         }
