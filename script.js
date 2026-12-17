@@ -939,6 +939,17 @@ function buildInewsDotData(series, points, padding, plotWidth, plotHeight, minVa
   const intervals = getIntervals();
   const localParticipations = getLocalParticipations();
   const localOnly = isBomDiaBrasil();
+  const firstAudienceMinute = timeToSeconds(points[0]?.label);
+  const lastAudienceMinute = timeToTimelineSeconds(points.at(-1)?.label, firstAudienceMinute);
+  const bulletinMinuteEdgeX = (time) => {
+    const seconds = timeToTimelineSeconds(time, firstAudienceMinute);
+    if (!Number.isFinite(seconds) || !Number.isFinite(lastAudienceMinute)) return NaN;
+    if (seconds >= firstAudienceMinute && seconds < firstAudienceMinute + 60) return padding.left;
+    if (seconds >= lastAudienceMinute && seconds < lastAudienceMinute + 60) {
+      return padding.left + plotWidth;
+    }
+    return xForTime(time, points, padding.left, plotWidth);
+  };
   const intervalStartXs = intervals
     .map(({ start }) => xForTime(start, points, padding.left, plotWidth))
     .filter(Number.isFinite)
@@ -957,9 +968,13 @@ function buildInewsDotData(series, points, padding, plotWidth, plotHeight, minVa
           )
         : null;
       if (localOnly && !localWindow) return null;
-      const x = xForTime(item.time, points, padding.left, plotWidth);
+      // O Realtime marca o início de cada minuto; o iNews traz segundos.
+      // No boletim curto, os itens do minuto final caíam além do último ponto.
+      const x = isBoletimDf2() ? bulletinMinuteEdgeX(item.time)
+        : xForTime(item.time, points, padding.left, plotWidth);
       const endTime = secondsToClock(itemSeconds + durationToSeconds(item.duration));
-      const endX = xForTime(endTime, points, padding.left, plotWidth);
+      const endX = isBoletimDf2() ? bulletinMinuteEdgeX(endTime)
+        : xForTime(endTime, points, padding.left, plotWidth);
       const globoValue = valueAtTime(globo.points, item.time);
       if (
         !Number.isFinite(x) ||
@@ -1143,6 +1158,10 @@ function getLocalParticipations() {
 function isBomDiaBrasil() {
   const name = normalize(marketBadge.value).replace(/\s+/g, "");
   return name === "bomdiabrasil" || name === "bdbr";
+}
+
+function isBoletimDf2() {
+  return normalize(marketBadge.value).replace(/\s+/g, "") === "boletimdf2";
 }
 
 function addIntervalRow(start = "", end = "") {
@@ -3789,8 +3808,15 @@ function alignBulletinMirrorToRealtime(items) {
     throw new Error("Importe primeiro o CSV de realtime para alinhar o Boletim DF2.");
   }
 
+  const bulletinItems = items.slice(openingIndex);
+  // Espelhos com TEMPO em horário de relógio já estão alinhados. Recalcular a
+  // partir das durações acumuladas desloca a primeira e a última retranca.
+  if (bulletinItems.some((item) => timeToSeconds(item.time) >= 4 * 3600)) {
+    return bulletinItems;
+  }
+
   let currentTime = realtimeStart;
-  return items.slice(openingIndex).map((item) => {
+  return bulletinItems.map((item) => {
     const alignedItem = { ...item, time: secondsToClock(currentTime) };
     currentTime += durationToSeconds(item.duration);
     return alignedItem;
